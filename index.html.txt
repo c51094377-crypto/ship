@@ -1,0 +1,1431 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Ocean & Ship Buoyancy Simulator (GLB + Gravity)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #06101a;
+      color: #e8f1f8;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+    }
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    #canvas-wrap.drag-over {
+      outline: 3px dashed #56c8ff;
+      outline-offset: -8px;
+    }
+    .hud-top {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      max-width: calc(100vw - 28px);
+    }
+    .badge {
+      background: rgba(8, 19, 31, 0.72);
+      border: 1px solid rgba(155, 212, 255, 0.22);
+      backdrop-filter: blur(10px);
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      line-height: 1.4;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .badge strong {
+      color: #79d6ff;
+      font-weight: 600;
+    }
+    button, .file-btn {
+      background: rgba(16, 38, 60, 0.85);
+      color: #eef7ff;
+      border: 1px solid rgba(135, 206, 250, 0.35);
+      border-radius: 9px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      backdrop-filter: blur(10px);
+    }
+    button:hover, .file-btn:hover {
+      background: rgba(28, 66, 102, 0.92);
+      border-color: rgba(165, 224, 255, 0.65);
+    }
+    button:active, .file-btn:active {
+      transform: scale(0.98);
+    }
+    button.accent {
+      background: linear-gradient(135deg, #1976d2, #00acc1);
+      border-color: rgba(150, 245, 255, 0.6);
+      color: #ffffff;
+    }
+    input[type="file"] {
+      display: none;
+    }
+    #panel {
+      position: fixed;
+      top: 64px;
+      right: 14px;
+      width: 320px;
+      max-width: calc(100vw - 28px);
+      max-height: calc(100vh - 84px);
+      overflow-y: auto;
+      z-index: 25;
+      background: rgba(8, 19, 31, 0.82);
+      border: 1px solid rgba(155, 212, 255, 0.24);
+      backdrop-filter: blur(14px);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+      font-size: 12px;
+    }
+    #panel.collapsed {
+      display: none;
+    }
+    .panel-section {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+      padding-bottom: 11px;
+      margin-bottom: 11px;
+    }
+    .panel-section:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+      margin-bottom: 0;
+    }
+    .panel-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #7fd6ff;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .ctrl-row {
+      margin-bottom: 8px;
+    }
+    .ctrl-label {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 3px;
+      color: #d6e9f8;
+    }
+    .ctrl-val {
+      font-variant-numeric: tabular-nums;
+      color: #8ee3ff;
+      font-weight: 600;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+    select {
+      width: 100%;
+      background: rgba(14, 31, 49, 0.95);
+      color: #eef7ff;
+      border: 1px solid rgba(135, 206, 250, 0.35);
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 12px;
+    }
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .telemetry {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.55;
+      color: #bde6ff;
+      background: rgba(4, 11, 19, 0.65);
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(120, 195, 255, 0.14);
+    }
+    .help-footer {
+      position: fixed;
+      bottom: 12px;
+      left: 14px;
+      z-index: 15;
+      background: rgba(8, 19, 31, 0.68);
+      border: 1px solid rgba(155, 212, 255, 0.18);
+      backdrop-filter: blur(8px);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 11px;
+      color: #c8e1f5;
+      pointer-events: none;
+    }
+    #toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      z-index: 40;
+      background: rgba(14, 116, 144, 0.94);
+      color: #ffffff;
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .drop-banner {
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      background: rgba(6, 22, 38, 0.72);
+      border: 3px dashed #5ce1ff;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      font-weight: 700;
+      color: #b8f1ff;
+      pointer-events: none;
+    }
+    #canvas-wrap.drag-over .drop-banner {
+      display: flex;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap">
+    <div class="drop-banner">ここに .glb / .gltf 船体モデルをドロップ</div>
+  </div>
+
+  <div class="hud-top">
+    <div class="badge">
+      <strong>Ocean &amp; Ship Buoyancy</strong> | 重力・浮力・GLB対応（固定: 重量 10.00 t / 喫水オフセット 0.35）
+    </div>
+    <label class="file-btn" for="glb-input">
+      GLB / GLTF 読込
+    </label>
+    <input type="file" id="glb-input" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" />
+    <button id="btn-demo-ship">デモ船体に戻す</button>
+    <button id="btn-drop-ship" class="accent">空から落下 (重力テスト)</button>
+    <button id="btn-reset-ship">姿勢・位置リセット</button>
+    <button id="btn-toggle-panel">コントロール表示/隠す</button>
+  </div>
+
+  <div id="panel">
+    <div class="panel-section">
+      <div class="panel-title">
+        <span>物理・重力・浮力（固定パラメータ）</span>
+        <span id="model-name-tag" style="color:#a5f3fc;font-weight:500;">DemoShip</span>
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>重力加速度 g (m/s²)</span><span class="ctrl-val" id="val-gravity">9.81</span></div>
+        <input type="range" id="rng-gravity" min="0.0" max="24.5" step="0.01" value="9.81" />
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>船体重量 (固定)</span><span class="ctrl-val">10.00 t (10,000 kg)</span></div>
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>喫水オフセット (固定)</span><span class="ctrl-val">0.35</span></div>
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>モデルスケール倍率</span><span class="ctrl-val" id="val-scale">1.00x</span></div>
+        <input type="range" id="rng-scale" min="0.2" max="4.0" step="0.05" value="1.00" />
+      </div>
+      <div class="btn-grid">
+        <button id="btn-impulse-up">上向き衝撃</button>
+        <button id="btn-impulse-roll">横揺れ衝撃</button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title"><span>海洋・大気・カメラ（URLハッシュ同期）</span></div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>時刻 time</span><span class="ctrl-val" id="val-time">16.20</span></div>
+        <input type="range" id="rng-time" min="0" max="24" step="0.05" value="16.20" />
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>方位角 az</span><span class="ctrl-val" id="val-az">215</span></div>
+        <input type="range" id="rng-az" min="0" max="360" step="1" value="215" />
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>風速 wind</span><span class="ctrl-val" id="val-wind">1.15</span></div>
+        <input type="range" id="rng-wind" min="0" max="3.0" step="0.05" value="1.15" />
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>波高 wave</span><span class="ctrl-val" id="val-wave">0.65</span></div>
+        <input type="range" id="rng-wave" min="0.05" max="2.5" step="0.05" value="0.65" />
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>さざ波 chop</span><span class="ctrl-val" id="val-chop">1.40</span></div>
+        <input type="range" id="rng-chop" min="0.1" max="3.0" step="0.05" value="1.40" />
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>白波 foam</span><span class="ctrl-val" id="val-foam">2.20</span></div>
+        <input type="range" id="rng-foam" min="0.0" max="4.0" step="0.05" value="2.20" />
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>透明度 clarity</span><span class="ctrl-val" id="val-clarity">0.10</span></div>
+        <input type="range" id="rng-clarity" min="0.0" max="1.0" step="0.02" value="0.10" />
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>雲量 cloud</span><span class="ctrl-val" id="val-cloud">0.44</span></div>
+        <input type="range" id="rng-cloud" min="0.0" max="1.0" step="0.02" value="0.44" />
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>露光 exp</span><span class="ctrl-val" id="val-exp">1.05</span></div>
+        <input type="range" id="rng-exp" min="0.4" max="2.2" step="0.05" value="1.05" />
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>視野角 fov</span><span class="ctrl-val" id="val-fov">55.0</span></div>
+        <input type="range" id="rng-fov" min="30" max="90" step="0.5" value="55.0" />
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>トーンマップ tm</span></div>
+        <select id="sel-tm">
+          <option value="aces" selected>ACES Filmic (aces)</option>
+          <option value="reinhard">Reinhard (reinhard)</option>
+          <option value="cineon">Cineon (cineon)</option>
+          <option value="none">Linear / None (none)</option>
+        </select>
+      </div>
+      <div class="btn-grid">
+        <button id="btn-copy-hash">URLハッシュコピー</button>
+        <button id="btn-apply-default-hash">初期ハッシュ適用</button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title"><span>船体テレメトリ</span></div>
+      <div class="telemetry" id="telemetry-box">初期化中...</div>
+    </div>
+  </div>
+
+  <div class="help-footer">
+    操作: 左ドラッグ=視点回転 / 右ドラッグ=パン / ホイール=ズーム / W・S or ↑・↓=前後進 / A・D or ←・→=旋回 / Space=浮上ブースト
+  </div>
+
+  <div id="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    // 船体重量 10t (10,000 kg) と 喫水オフセット 0.35 を固定値として定義
+    const FIXED_SHIP_MASS_KG = 10000;
+    const FIXED_DRAFT_OFFSET = 0.35;
+
+    const DEFAULT_HASH_PARAMS = {
+      q: 'Auto',
+      time: 16.20,
+      az: 215,
+      mphase: 0.88,
+      stars: 1.15,
+      vol: 0.70,
+      atmo: 1.00,
+      cloud: 0.44,
+      cdens: 1.25,
+      cspeed: 1.0,
+      wind: 1.15,
+      wave: 0.65,
+      chop: 1.40,
+      foam: 2.20,
+      clarity: 0.10,
+      rays: 2.00,
+      cx: 0.00,
+      cy: 11.00,
+      cz: 40.00,
+      tx: 0.00,
+      ty: 2.50,
+      tz: 0.00,
+      dpr: 1.50,
+      tm: 'aces',
+      exp: 1.05,
+      fov: 55.0,
+      pano: 3
+    };
+
+    function parseUrlHash() {
+      const params = { ...DEFAULT_HASH_PARAMS };
+      const rawHash = window.location.hash ? window.location.hash.slice(1) : '';
+      if (!rawHash) return params;
+
+      const sp = new URLSearchParams(rawHash);
+      for (const [key, val] of sp.entries()) {
+        if (!(key in params)) continue;
+        if (key === 'q' || key === 'tm') {
+          params[key] = val;
+        } else {
+          const num = Number(val);
+          if (!Number.isNaN(num) && Number.isFinite(num)) {
+            params[key] = num;
+          }
+        }
+      }
+      return params;
+    }
+
+    function buildHashString(params, camPos, camTarget) {
+      const sp = new URLSearchParams();
+      sp.set('q', String(params.q));
+      sp.set('time', Number(params.time).toFixed(2));
+      sp.set('az', String(Math.round(params.az)));
+      sp.set('mphase', Number(params.mphase).toFixed(2));
+      sp.set('stars', Number(params.stars).toFixed(2));
+      sp.set('vol', Number(params.vol).toFixed(2));
+      sp.set('atmo', Number(params.atmo).toFixed(2));
+      sp.set('cloud', Number(params.cloud).toFixed(2));
+      sp.set('cdens', Number(params.cdens).toFixed(2));
+      sp.set('cspeed', Number(params.cspeed).toFixed(1));
+      sp.set('wind', Number(params.wind).toFixed(2));
+      sp.set('wave', Number(params.wave).toFixed(2));
+      sp.set('chop', Number(params.chop).toFixed(2));
+      sp.set('foam', Number(params.foam).toFixed(2));
+      sp.set('clarity', Number(params.clarity).toFixed(2));
+      sp.set('rays', Number(params.rays).toFixed(2));
+      sp.set('cx', Number(camPos.x).toFixed(2));
+      sp.set('cy', Number(camPos.y).toFixed(2));
+      sp.set('cz', Number(camPos.z).toFixed(2));
+      sp.set('tx', Number(camTarget.x).toFixed(2));
+      sp.set('ty', Number(camTarget.y).toFixed(2));
+      sp.set('tz', Number(camTarget.z).toFixed(2));
+      sp.set('dpr', Number(params.dpr).toFixed(2));
+      sp.set('tm', String(params.tm));
+      sp.set('exp', Number(params.exp).toFixed(2));
+      sp.set('fov', Number(params.fov).toFixed(1));
+      sp.set('pano', String(Math.round(params.pano)));
+      return '#' + sp.toString();
+    }
+
+    const state = {
+      params: parseUrlHash(),
+      gravity: 9.81,
+      mass: FIXED_SHIP_MASS_KG,
+      draftOffset: FIXED_DRAFT_OFFSET,
+      modelScale: 1.0,
+      modelName: 'DemoShip',
+      shipPos: new THREE.Vector3(0, 1.5, 0),
+      shipVel: new THREE.Vector3(0, 0, 0),
+      shipQuat: new THREE.Quaternion(),
+      shipAngVel: new THREE.Vector3(0, 0, 0),
+      halfExtents: new THREE.Vector3(1.4, 1.1, 4.2),
+      submergedRatio: 0,
+      lastWaveHeight: 0,
+      lastGravityForce: 0,
+      lastBuoyancyForce: 0
+    };
+
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    const container = document.getElementById('canvas-wrap');
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    const maxDpr = Math.min(window.devicePixelRatio || 1, state.params.dpr || 1.5);
+    renderer.setPixelRatio(maxDpr);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMappingExposure = state.params.exp;
+    container.appendChild(renderer.domElement);
+
+    function applyToneMapping(mode) {
+      switch (mode) {
+        case 'reinhard':
+          renderer.toneMapping = THREE.ReinhardToneMapping;
+          break;
+        case 'cineon':
+          renderer.toneMapping = THREE.CineonToneMapping;
+          break;
+        case 'none':
+          renderer.toneMapping = THREE.NoToneMapping;
+          break;
+        case 'aces':
+        default:
+          renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          break;
+      }
+    }
+    applyToneMapping(state.params.tm);
+
+    const scene = new THREE.Scene();
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.55;
+
+    const camera = new THREE.PerspectiveCamera(
+      state.params.fov,
+      window.innerWidth / window.innerHeight,
+      0.2,
+      2500
+    );
+    camera.position.set(state.params.cx, state.params.cy, state.params.cz);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI * 0.85;
+    controls.minDistance = 2.5;
+    controls.maxDistance = 350;
+    controls.target.set(state.params.tx, state.params.ty, state.params.tz);
+    controls.update();
+
+    // 空と太陽・大気・雲シェーダースカイドーム
+    const skyUniforms = {
+      uSunDir: { value: new THREE.Vector3(0, 0.3, -1).normalize() },
+      uMoonDir: { value: new THREE.Vector3(0, -0.3, 1).normalize() },
+      uTime: { value: 0 },
+      uCloud: { value: state.params.cloud },
+      uCloudDens: { value: state.params.cdens },
+      uCloudSpeed: { value: state.params.cspeed },
+      uAtmo: { value: state.params.atmo },
+      uStars: { value: state.params.stars },
+      uMoonPhase: { value: state.params.mphase },
+      uZenithColor: { value: new THREE.Color(0x164a8a) },
+      uHorizonColor: { value: new THREE.Color(0xe88b5a) },
+      uSunColor: { value: new THREE.Color(0xffb36b) }
+    };
+
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: skyUniforms,
+      vertexShader: /* glsl */ `
+        varying vec3 vWorldDir;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldDir = normalize(wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uSunDir;
+        uniform vec3 uMoonDir;
+        uniform float uTime;
+        uniform float uCloud;
+        uniform float uCloudDens;
+        uniform float uCloudSpeed;
+        uniform float uAtmo;
+        uniform float uStars;
+        uniform float uMoonPhase;
+        uniform vec3 uZenithColor;
+        uniform vec3 uHorizonColor;
+        uniform vec3 uSunColor;
+        varying vec3 vWorldDir;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        float noise2(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash21(i + vec2(0.0, 0.0)), hash21(i + vec2(1.0, 0.0)), u.x),
+            mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
+
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+          for (int i = 0; i < 5; i++) {
+            v += a * noise2(p);
+            p = rot * p * 2.03;
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        void main() {
+          vec3 dir = normalize(vWorldDir);
+          float h = clamp(dir.y, 0.0, 1.0);
+
+          vec3 skyCol = mix(uHorizonColor, uZenithColor, pow(h, 0.55) * uAtmo);
+
+          float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
+          skyCol += uSunColor * pow(sunAmt, 8.0) * 0.35 * uAtmo;
+          skyCol += uSunColor * smoothstep(0.9985, 0.9997, sunAmt) * 4.5;
+
+          float nightFactor = clamp(1.0 - max(uSunDir.y + 0.15, 0.0) * 2.2, 0.0, 1.0);
+          if (nightFactor > 0.01 && uStars > 0.0) {
+            vec2 starUv = dir.xz / (abs(dir.y) + 0.35) * 140.0;
+            float s = hash21(floor(starUv));
+            float starMask = smoothstep(0.994, 0.9995, s) * smoothstep(0.05, 0.6, dir.y);
+            skyCol += vec3(0.85, 0.92, 1.0) * starMask * nightFactor * uStars * 1.8;
+          }
+
+          float moonAmt = max(dot(dir, normalize(uMoonDir)), 0.0);
+          float moonDisc = smoothstep(0.9965, 0.999, moonAmt);
+          skyCol += vec3(0.75, 0.85, 1.0) * moonDisc * (0.4 + 0.6 * uMoonPhase) * nightFactor * 2.0;
+
+          if (dir.y > 0.02 && uCloud > 0.01) {
+            vec2 cloudUv = dir.xz / (dir.y + 0.18) * 1.35;
+            cloudUv += vec2(uTime * 0.015 * uCloudSpeed, uTime * 0.008 * uCloudSpeed);
+            float n = fbm(cloudUv);
+            float coverage = mix(0.72, 0.32, clamp(uCloud, 0.0, 1.0));
+            float cloudAlpha = smoothstep(coverage, coverage + 0.28, n) * smoothstep(0.02, 0.22, dir.y);
+            cloudAlpha = clamp(cloudAlpha * uCloudDens * 0.85, 0.0, 0.95);
+
+            vec3 cloudLight = mix(vec3(0.22, 0.28, 0.38), uSunColor * 1.25 + vec3(0.45), pow(sunAmt, 2.0) * 0.7 + 0.3);
+            vec3 cloudShadow = mix(vec3(0.08, 0.12, 0.18), uHorizonColor * 0.55, 0.45);
+            vec3 cloudCol = mix(cloudShadow, cloudLight, smoothstep(0.35, 0.85, n));
+            skyCol = mix(skyCol, cloudCol, cloudAlpha);
+          }
+
+          if (dir.y < 0.0) {
+            skyCol = mix(uHorizonColor * 0.75, vec3(0.03, 0.09, 0.16), clamp(-dir.y * 4.0, 0.0, 1.0));
+          }
+
+          gl_FragColor = vec4(skyCol, 1.0);
+        }
+      `
+    });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(950, 48, 32), skyMat);
+    scene.add(skyDome);
+
+    const sunLight = new THREE.DirectionalLight(0xffb469, 3.0);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 5;
+    sunLight.shadow.camera.far = 220;
+    const dShadow = 35;
+    sunLight.shadow.camera.left = -dShadow;
+    sunLight.shadow.camera.right = dShadow;
+    sunLight.shadow.camera.top = dShadow;
+    sunLight.shadow.camera.bottom = -dShadow;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    const hemiLight = new THREE.HemisphereLight(0x88c4ff, 0x0c283d, 0.95);
+    scene.add(hemiLight);
+
+    // 決定論的波高関数（物理演算と海洋シェーダーで共有し、水面と船体の接触を一致させる）
+    function sampleWaveHeight(x, z, timeSec, p) {
+      const windRad = THREE.MathUtils.degToRad(p.az || 215);
+      const wx = Math.cos(windRad);
+      const wz = Math.sin(windRad);
+      const windScale = 0.65 + 0.35 * (p.wind ?? 1.15);
+      const ampScale = (p.wave ?? 0.65) * windScale;
+      const chop = p.chop ?? 1.40;
+      const t = timeSec * (0.85 + 0.25 * (p.wind ?? 1.15));
+
+      const d1 = wx * x + wz * z;
+      const d2 = (-wz * 0.78 + wx * 0.62) * x + (wx * 0.78 + wz * 0.62) * z;
+      const d3 = (wx * 0.45 - wz * 0.89) * x + (wz * 0.45 + wx * 0.89) * z;
+
+      let h = 0.0;
+      h += Math.sin(d1 * 0.16 + t * 1.45) * 0.62;
+      h += Math.sin(d2 * 0.29 - t * 1.90 + 1.1) * 0.32 * chop;
+      h += Math.sin(d3 * 0.53 + t * 2.65 + 2.3) * 0.16 * chop;
+      h += Math.cos((x * 0.85 + z * 0.72) * chop - t * 3.4) * 0.06 * chop;
+
+      return h * ampScale;
+    }
+
+    const oceanUniforms = {
+      uTime: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0, 0.3, -1).normalize() },
+      uSunColor: { value: new THREE.Color(0xffb36b) },
+      uSkyHorizon: { value: new THREE.Color(0xe88b5a) },
+      uSkyZenith: { value: new THREE.Color(0x164a8a) },
+      uWind: { value: state.params.wind },
+      uWave: { value: state.params.wave },
+      uChop: { value: state.params.chop },
+      uFoam: { value: state.params.foam },
+      uClarity: { value: state.params.clarity },
+      uRays: { value: state.params.rays },
+      uAzRad: { value: THREE.MathUtils.degToRad(state.params.az) }
+    };
+
+    const oceanGeo = new THREE.PlaneGeometry(1400, 1400, 260, 260);
+    oceanGeo.rotateX(-Math.PI / 2);
+
+    const oceanMat = new THREE.ShaderMaterial({
+      uniforms: oceanUniforms,
+      transparent: true,
+      vertexShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uWind;
+        uniform float uWave;
+        uniform float uChop;
+        uniform float uAzRad;
+
+        varying vec3 vWorldPos;
+        varying float vWaveCrest;
+
+        float evalWave(vec2 p, float t) {
+          vec2 wDir = vec2(cos(uAzRad), sin(uAzRad));
+          vec2 perp = vec2(-wDir.y, wDir.x);
+          float windScale = 0.65 + 0.35 * uWind;
+          float amp = uWave * windScale;
+          float wt = t * (0.85 + 0.25 * uWind);
+
+          float d1 = dot(wDir, p);
+          float d2 = dot(perp * 0.78 + wDir * 0.62, p);
+          float d3 = dot(wDir * 0.45 - perp * 0.89, p);
+
+          float h = 0.0;
+          h += sin(d1 * 0.16 + wt * 1.45) * 0.62;
+          h += sin(d2 * 0.29 - wt * 1.90 + 1.1) * 0.32 * uChop;
+          h += sin(d3 * 0.53 + wt * 2.65 + 2.3) * 0.16 * uChop;
+          h += cos((p.x * 0.85 + p.y * 0.72) * uChop - wt * 3.4) * 0.06 * uChop;
+          return h * amp;
+        }
+
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          float eps = 0.25;
+          float hC = evalWave(wp.xz, uTime);
+          float hX = evalWave(wp.xz + vec2(eps, 0.0), uTime);
+          float hZ = evalWave(wp.xz + vec2(0.0, eps), uTime);
+
+          wp.y += hC;
+          vec2 wDir = vec2(cos(uAzRad), sin(uAzRad));
+          wp.xz += wDir * (hC * 0.14 * clamp(uChop * 0.5, 0.2, 1.2));
+
+          vWorldPos = wp.xyz;
+          vWaveCrest = clamp((hC / max(uWave, 0.15)) * 0.5 + 0.5, 0.0, 1.5);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform vec3 uSkyHorizon;
+        uniform vec3 uSkyZenith;
+        uniform float uWind;
+        uniform float uWave;
+        uniform float uChop;
+        uniform float uFoam;
+        uniform float uClarity;
+        uniform float uRays;
+        uniform float uAzRad;
+
+        varying vec3 vWorldPos;
+        varying float vWaveCrest;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 34.5);
+          return fract(p.x * p.y);
+        }
+
+        float noise2(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash21(i + vec2(0.0, 0.0)), hash21(i + vec2(1.0, 0.0)), u.x),
+            mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
+
+        float evalWaveFrag(vec2 p, float t) {
+          vec2 wDir = vec2(cos(uAzRad), sin(uAzRad));
+          vec2 perp = vec2(-wDir.y, wDir.x);
+          float windScale = 0.65 + 0.35 * uWind;
+          float amp = uWave * windScale;
+          float wt = t * (0.85 + 0.25 * uWind);
+
+          float d1 = dot(wDir, p);
+          float d2 = dot(perp * 0.78 + wDir * 0.62, p);
+          float d3 = dot(wDir * 0.45 - perp * 0.89, p);
+
+          float h = 0.0;
+          h += sin(d1 * 0.16 + wt * 1.45) * 0.62;
+          h += sin(d2 * 0.29 - wt * 1.90 + 1.1) * 0.32 * uChop;
+          h += sin(d3 * 0.53 + wt * 2.65 + 2.3) * 0.16 * uChop;
+          h += cos((p.x * 0.85 + p.y * 0.72) * uChop - wt * 3.4) * 0.06 * uChop;
+          return h * amp;
+        }
+
+        void main() {
+          vec2 xz = vWorldPos.xz;
+          float eps = 0.18;
+          float hC = evalWaveFrag(xz, uTime);
+          float hX = evalWaveFrag(xz + vec2(eps, 0.0), uTime);
+          float hZ = evalWaveFrag(xz + vec2(0.0, eps), uTime);
+
+          vec3 N = normalize(vec3(-(hX - hC) / eps, 1.0, -(hZ - hC) / eps));
+
+          float micro1 = noise2(xz * 1.8 + vec2(uTime * 0.7, -uTime * 0.5));
+          float micro2 = noise2(xz * 4.6 - vec2(uTime * 1.1, uTime * 0.9));
+          float detailStrength = clamp(0.08 * uChop * (0.5 + 0.5 * uWind), 0.02, 0.32);
+          N = normalize(N + vec3((micro1 - 0.5) * detailStrength, 0.0, (micro2 - 0.5) * detailStrength));
+
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          vec3 L = normalize(uSunDir);
+
+          float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.2);
+          fresnel = clamp(0.02 + 0.98 * fresnel, 0.0, 1.0);
+
+          vec3 R = reflect(-V, N);
+          float reflElev = clamp(R.y, 0.0, 1.0);
+          vec3 envRefl = mix(uSkyHorizon, uSkyZenith, pow(reflElev, 0.5));
+
+          vec3 deepWater = mix(vec3(0.012, 0.065, 0.115), vec3(0.02, 0.16, 0.24), uClarity);
+          vec3 shallowScatter = mix(vec3(0.04, 0.24, 0.30), vec3(0.08, 0.42, 0.46), uClarity);
+          float sss = pow(clamp(dot(V, -L + N * 0.65), 0.0, 1.0), 3.0) * max(vWaveCrest, 0.0);
+          vec3 bodyCol = mix(deepWater, shallowScatter, clamp(sss * 0.75 + uClarity * 0.25, 0.0, 1.0));
+
+          vec3 H = normalize(L + V);
+          float specTight = pow(max(dot(N, H), 0.0), 260.0) * 4.5;
+          float specBroad = pow(max(dot(N, H), 0.0), 36.0) * 0.35;
+          vec3 specular = uSunColor * (specTight + specBroad) * max(L.y + 0.25, 0.0);
+
+          float godRay = pow(max(dot(normalize(vec3(V.x, 0.0, V.z)), normalize(vec3(L.x, 0.0, L.z))), 0.0), 6.0);
+          vec3 rayGlow = uSunColor * godRay * 0.06 * uRays * clamp(L.y + 0.2, 0.0, 1.0);
+
+          float steepness = 1.0 - clamp(N.y, 0.0, 1.0);
+          float foamNoise = noise2(xz * 2.4 + vec2(uTime * 0.45, -uTime * 0.35));
+          float crestMask = smoothstep(0.68, 1.18, vWaveCrest) * 0.65 + smoothstep(0.08, 0.28, steepness) * 0.75;
+          float foamAmount = clamp((crestMask * (0.55 + 0.65 * foamNoise) - 0.35) * uFoam * 0.65, 0.0, 0.92);
+          vec3 foamCol = mix(vec3(0.82, 0.91, 0.96), uSunColor * 0.45 + vec3(0.65), 0.45);
+
+          vec3 waterCol = mix(bodyCol, envRefl, fresnel * 0.88) + specular + rayGlow;
+          waterCol = mix(waterCol, foamCol, foamAmount);
+
+          float dist = length(cameraPosition.xz - xz);
+          float fogFactor = 1.0 - exp(-pow(dist * 0.00145, 2.0));
+          waterCol = mix(waterCol, uSkyHorizon * 0.88, clamp(fogFactor, 0.0, 1.0));
+
+          float alpha = clamp(0.84 + fresnel * 0.14 + foamAmount * 0.12 - uClarity * 0.08, 0.72, 0.99);
+          gl_FragColor = vec4(waterCol, alpha);
+        }
+      `
+    });
+
+    const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+    scene.add(oceanMesh);
+
+    // デモ船体生成（GLB未読込時またはリセット時に使用）
+    function createDemoShip() {
+      const group = new THREE.Group();
+      group.name = 'DemoShip';
+
+      const hullMat = new THREE.MeshStandardMaterial({
+        color: 0x8f1d24,
+        roughness: 0.45,
+        metalness: 0.15
+      });
+      const deckMat = new THREE.MeshStandardMaterial({
+        color: 0x243447,
+        roughness: 0.55,
+        metalness: 0.2
+      });
+      const cabinMat = new THREE.MeshStandardMaterial({
+        color: 0xf1f5f9,
+        roughness: 0.3,
+        metalness: 0.1
+      });
+      const accentMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        roughness: 0.35,
+        metalness: 0.4
+      });
+
+      const hullShape = new THREE.Shape();
+      hullShape.moveTo(-4.2, -0.4);
+      hullShape.lineTo(3.2, -0.4);
+      hullShape.quadraticCurveTo(4.6, 0.3, 4.9, 1.15);
+      hullShape.lineTo(-4.0, 1.15);
+      hullShape.quadraticCurveTo(-4.5, 0.4, -4.2, -0.4);
+
+      const extrudeGeo = new THREE.ExtrudeGeometry(hullShape, {
+        depth: 2.2,
+        bevelEnabled: true,
+        bevelThickness: 0.18,
+        bevelSize: 0.15,
+        bevelSegments: 3
+      });
+      extrudeGeo.rotateY(Math.PI / 2);
+      extrudeGeo.translate(-1.1, 0, 0);
+
+      const hullMesh = new THREE.Mesh(extrudeGeo, hullMat);
+      hullMesh.castShadow = true;
+      hullMesh.receiveShadow = true;
+      group.add(hullMesh);
+
+      const deckMesh = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.14, 7.6), deckMat);
+      deckMesh.position.set(0, 1.16, -0.2);
+      deckMesh.castShadow = true;
+      deckMesh.receiveShadow = true;
+      group.add(deckMesh);
+
+      const cabinMesh = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.05, 2.2), cabinMat);
+      cabinMesh.position.set(0, 1.72, -1.1);
+      cabinMesh.castShadow = true;
+      cabinMesh.receiveShadow = true;
+      group.add(cabinMesh);
+
+      const bridgeMesh = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.55, 1.1), cabinMat);
+      bridgeMesh.position.set(0, 2.48, -0.9);
+      bridgeMesh.castShadow = true;
+      group.add(bridgeMesh);
+
+      const mastMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 2.2, 10), accentMat);
+      mastMesh.position.set(0, 3.6, -0.9);
+      mastMesh.castShadow = true;
+      group.add(mastMesh);
+
+      group.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
+
+      return group;
+    }
+
+    const shipRoot = new THREE.Group();
+    const shipModelContainer = new THREE.Group();
+    shipRoot.add(shipModelContainer);
+    scene.add(shipRoot);
+
+    function fitAndMeasureShipModel(rawObject) {
+      rawObject.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(rawObject);
+      if (box.isEmpty()) {
+        return { size: new THREE.Vector3(2.8, 2.2, 8.4) };
+      }
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+      const targetLen = 8.4;
+      const normFactor = targetLen / maxDim;
+
+      rawObject.scale.multiplyScalar(normFactor);
+      rawObject.updateMatrixWorld(true);
+
+      const normBox = new THREE.Box3().setFromObject(rawObject);
+      const normCenter = new THREE.Vector3();
+      const normSize = new THREE.Vector3();
+      normBox.getCenter(normCenter);
+      normBox.getSize(normSize);
+
+      // 底面中央を shipModelContainer の原点付近に揃える
+      rawObject.position.x -= normCenter.x;
+      rawObject.position.z -= normCenter.z;
+      rawObject.position.y -= normBox.min.y + normSize.y * 0.35;
+
+      rawObject.traverse((child) => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+          if (child.material) {
+            child.material.needsUpdate = true;
+          }
+        }
+      });
+
+      return { size: normSize };
+    }
+
+    let currentShipSize = new THREE.Vector3(2.8, 2.4, 8.4);
+
+    function setShipObject(obj, name) {
+      while (shipModelContainer.children.length > 0) {
+        shipModelContainer.remove(shipModelContainer.children[0]);
+      }
+      shipModelContainer.add(obj);
+      const measured = fitAndMeasureShipModel(obj);
+      currentShipSize.copy(measured.size);
+      state.modelName = name;
+      document.getElementById('model-name-tag').textContent = name;
+      updateHalfExtents();
+    }
+
+    function updateHalfExtents() {
+      const s = state.modelScale;
+      state.halfExtents.set(
+        Math.max(0.5, currentShipSize.x * 0.5 * s),
+        Math.max(0.4, currentShipSize.y * 0.5 * s),
+        Math.max(0.8, currentShipSize.z * 0.5 * s)
+      );
+      shipModelContainer.scale.setScalar(s);
+    }
+
+    setShipObject(createDemoShip(), 'DemoShip');
+
+    const gltfLoader = new GLTFLoader();
+    function loadGlbFromFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const arrayBuffer = ev.target.result;
+        gltfLoader.parse(
+          arrayBuffer,
+          '',
+          (gltf) => {
+            const loadedScene = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+            if (!loadedScene) {
+              showToast('GLB内にシーンが見つかりませんでした');
+              return;
+            }
+            const cleanName = file.name.replace(/\.(glb|gltf)$/i, '');
+            setShipObject(loadedScene, cleanName);
+            resetShipPose(2.4);
+            showToast(`GLB読込完了: ${file.name} (10t / 喫水0.35)`);
+          },
+          (err) => {
+            console.error('GLB parse error:', err);
+            showToast('GLB/GLTFの読み込みに失敗しました');
+          }
+        );
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function resetShipPose(dropHeight = 0.8) {
+      const waveAtOrigin = sampleWaveHeight(0, 0, simClock, state.params);
+      state.shipPos.set(0, waveAtOrigin + dropHeight + state.draftOffset, 0);
+      state.shipVel.set(0, 0, 0);
+      state.shipQuat.identity();
+      state.shipAngVel.set(0, 0, 0);
+    }
+
+    // 太陽・月位置および大気色の更新
+    function updateCelestialAndAtmosphere() {
+      const p = state.params;
+      const azRad = THREE.MathUtils.degToRad(p.az);
+      const dayProgress = ((p.time % 24) + 24) % 24;
+      const sunAngle = ((dayProgress - 6.0) / 24.0) * Math.PI * 2.0;
+      const elev = Math.sin(sunAngle);
+      const horiz = Math.cos(sunAngle);
+
+      const sunDir = new THREE.Vector3(
+        Math.cos(azRad) * horiz,
+        elev,
+        Math.sin(azRad) * horiz
+      ).normalize();
+
+      const moonDir = sunDir.clone().negate().normalize();
+
+      skyUniforms.uSunDir.value.copy(sunDir);
+      skyUniforms.uMoonDir.value.copy(moonDir);
+      skyUniforms.uCloud.value = p.cloud;
+      skyUniforms.uCloudDens.value = p.cdens;
+      skyUniforms.uCloudSpeed.value = p.cspeed;
+      skyUniforms.uAtmo.value = p.atmo;
+      skyUniforms.uStars.value = p.stars;
+      skyUniforms.uMoonPhase.value = p.mphase;
+
+      const daylight = THREE.MathUtils.smoothstep(elev, -0.15, 0.35);
+      const golden = 1.0 - Math.min(1.0, Math.abs(elev - 0.08) / 0.25);
+
+      const dayZenith = new THREE.Color(0x155799);
+      const duskZenith = new THREE.Color(0x232d5e);
+      const nightZenith = new THREE.Color(0x050914);
+
+      const dayHorizon = new THREE.Color(0x8ecae6);
+      const goldenHorizon = new THREE.Color(0xf28444);
+      const nightHorizon = new THREE.Color(0x0d1b2a);
+
+      const zenith = nightZenith.clone().lerp(duskZenith, Math.max(0, 1.0 - daylight)).lerp(dayZenith, daylight);
+      const horizon = nightHorizon.clone().lerp(dayHorizon, daylight).lerp(goldenHorizon, golden * 0.72);
+      const sunCol = new THREE.Color(0xffb469).lerp(new THREE.Color(0xfff4e0), daylight * 0.75);
+
+      skyUniforms.uZenithColor.value.copy(zenith);
+      skyUniforms.uHorizonColor.value.copy(horizon);
+      skyUniforms.uSunColor.value.copy(sunCol);
+
+      sunLight.position.copy(sunDir).multiplyScalar(95);
+      sunLight.color.copy(sunCol);
+      sunLight.intensity = THREE.MathUtils.lerp(0.25, 3.4, Math.max(0, elev + 0.1));
+      hemiLight.intensity = THREE.MathUtils.lerp(0.25, 1.05, daylight);
+
+      oceanUniforms.uSunDir.value.copy(sunDir);
+      oceanUniforms.uSunColor.value.copy(sunCol);
+      oceanUniforms.uSkyHorizon.value.copy(horizon);
+      oceanUniforms.uSkyZenith.value.copy(zenith);
+      oceanUniforms.uWind.value = p.wind;
+      oceanUniforms.uWave.value = p.wave;
+      oceanUniforms.uChop.value = p.chop;
+      oceanUniforms.uFoam.value = p.foam;
+      oceanUniforms.uClarity.value = p.clarity;
+      oceanUniforms.uRays.value = p.rays;
+      oceanUniforms.uAzRad.value = azRad;
+
+      renderer.toneMappingExposure = p.exp;
+      if (Math.abs(camera.fov - p.fov) > 0.01) {
+        camera.fov = p.fov;
+        camera.updateProjectionMatrix();
+      }
+    }
+
+    // キーボード入力
+    const keys = new Set();
+    window.addEventListener('keydown', (e) => keys.add(e.code));
+    window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+    // 船体の重力・浮力・流体抵抗ステップ
+    // 船体重量は 10,000 kg (10t)、喫水オフセットは 0.35 に固定
+    function stepShipPhysics(dt, timeSec) {
+      const p = state.params;
+      const g = state.gravity;
+      const mass = FIXED_SHIP_MASS_KG;
+      const draftOffset = FIXED_DRAFT_OFFSET;
+      const hx = state.halfExtents.x;
+      const hy = state.halfExtents.y;
+      const hz = state.halfExtents.z;
+
+      const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(state.shipQuat);
+      const throttleInput = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
+                            (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+      const steerInput = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) -
+                         (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
+      const boostInput = keys.has('Space') ? 1 : 0;
+
+      const thrustForce = forward.clone().multiplyScalar(throttleInput * mass * 4.5);
+      const upliftBoost = new THREE.Vector3(0, boostInput * mass * g * 0.65, 0);
+
+      // 3x5 の船底サンプル点で波高をサンプリングし、浮力とピッチ・ロール復元トルクを計算
+      const cols = 3;
+      const rows = 5;
+      let totalSubmergedFrac = 0;
+      let netBuoyancyY = 0;
+      let pitchTorque = 0;
+      let rollTorque = 0;
+      let centerWaveY = 0;
+
+      const sampleDepth = Math.max(0.6, hy * 1.35);
+
+      for (let ix = 0; ix < cols; ix++) {
+        const lx = cols === 1 ? 0 : ((ix / (cols - 1)) * 2 - 1) * (hx * 0.85);
+        for (let iz = 0; iz < rows; iz++) {
+          const lz = rows === 1 ? 0 : ((iz / (rows - 1)) * 2 - 1) * (hz * 0.88);
+
+          const localPt = new THREE.Vector3(lx, -hy + draftOffset, lz);
+          const worldPt = localPt.clone().applyQuaternion(state.shipQuat).add(state.shipPos);
+          const waveY = sampleWaveHeight(worldPt.x, worldPt.z, timeSec, p);
+
+          if (ix === 1 && iz === 2) {
+            centerWaveY = waveY;
+          }
+
+          const immersion = THREE.MathUtils.clamp((waveY - worldPt.y) / sampleDepth + 0.5, 0, 1.25);
+          totalSubmergedFrac += immersion;
+
+          // 静止浮遊時に重力 (mass * g) と釣り合うように基準浮力係数を調整
+          const pointBuoyancy = immersion * ((mass * g) / (cols * rows)) * 1.45;
+          netBuoyancyY += pointBuoyancy;
+
+          // ローカル座標でのオフセットからピッチ（X軸周り）・ロール（Z軸周り）トルクを算出
+          pitchTorque += -lz * pointBuoyancy * 0.35;
+          rollTorque += lx * pointBuoyancy * 0.45;
+        }
+      }
+
+      const avgSubmerged = totalSubmergedFrac / (cols * rows);
+      state.submergedRatio = avgSubmerged;
+      state.lastWaveHeight = centerWaveY;
+
+      // 重力ベクトル: F_g = (0, -m * g, 0)
+      const gravityForceY = -mass * g;
+      state.lastGravityForce = gravityForceY;
+      state.lastBuoyancyForce = netBuoyancyY;
+
+      // 流体抵抗（水中では強く、空中では弱く）
+      const waterFactor = THREE.MathUtils.clamp(avgSubmerged, 0.05, 1.2);
+      const linearDrag = waterFactor * 2.4 + 0.08;
+      const angularDrag = waterFactor * 3.8 + 0.15;
+
+      // 風による緩やかなドリフト
+      const windRad = THREE.MathUtils.degToRad(p.az || 215);
+      const windDrift = new THREE.Vector3(
+        Math.cos(windRad),
+        0,
+        Math.sin(windRad)
+      ).multiplyScalar(p.wind * avgSubmerged * mass * 0.22);
+
+      const totalForce = new THREE.Vector3(
+        thrustForce.x + windDrift.x,
+        gravityForceY + netBuoyancyY + upliftBoost.y,
+        thrustForce.z + windDrift.z
+      );
+
+      const accel = totalForce.divideScalar(mass);
+      accel.addScaledVector(state.shipVel, -linearDrag);
+
+      state.shipVel.addScaledVector(accel, dt);
+      state.shipPos.addScaledVector(state.shipVel, dt);
+
+      // 旋回入力＋波によるピッチ/ロール角加速度
+      const inertia = mass * 12.0;
+      const angAccel = new THREE.Vector3(
+        pitchTorque / inertia,
+        steerInput * 1.55 * Math.max(0.25, waterFactor),
+        rollTorque / inertia
+      );
+      angAccel.addScaledVector(state.shipAngVel, -angularDrag);
+
+      state.shipAngVel.addScaledVector(angAccel, dt);
+
+      const deltaRot = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(
+          state.shipAngVel.x * dt,
+          state.shipAngVel.y * dt,
+          state.shipAngVel.z * dt,
+          'YXZ'
+        )
+      );
+      state.shipQuat.premultiply(deltaRot).normalize();
+
+      // 過大な傾斜・反転を自然に制限
+      const euler = new THREE.Euler().setFromQuaternion(state.shipQuat, 'YXZ');
+      euler.x = THREE.MathUtils.clamp(euler.x, -0.55, 0.55);
+      euler.z = THREE.MathUtils.clamp(euler.z, -0.65, 0.65);
+      state.shipQuat.setFromEuler(euler);
+
+      shipRoot.position.copy(state.shipPos);
+      shipRoot.quaternion.copy(state.shipQuat);
+    }
+
+    // UIコントロールバインディング
+    const rngGravity = document.getElementById('rng-gravity');
+    const valGravity = document.getElementById('val-gravity');
+    rngGravity.addEventListener('input', () => {
+      state.gravity = parseFloat(rngGravity.value);
+      valGravity.textContent = state.gravity.toFixed(2);
+    });
+
+    const rngScale = document.getElementById('rng-scale');
+    const valScale = document.getElementById('val-scale');
+    rngScale.addEventListener('input', () => {
+      state.modelScale = parseFloat(rngScale.value);
+      valScale.textContent = state.modelScale.toFixed(2) + 'x';
+      updateHalfExtents();
+    });
+
+    const sliderDefs = [
+      { id: 'time', valId: 'val-time', fmt: (v) => v.toFixed(2) },
+      { id: 'az', valId: 'val-az', fmt: (v) => String(Math.round(v)) },
+      { id: 'wind', valId: 'val-wind', fmt: (v) => v.toFixed(2) },
+      { id: 'wave', valId: 'val-wave', fmt: (v) => v.toFixed(2) },
+      { id: 'chop', valId: 'val-chop', fmt: (v) => v.toFixed(2) },
+      { id: 'foam', valId: 'val-foam', fmt: (v) => v.toFixed(2) },
+      { id: 'clarity', valId: 'val-clarity', fmt: (v) => v.toFixed(2) },
+      { id: 'cloud', valId: 'val-cloud', fmt: (v) => v.toFixed(2) },
+      { id: 'exp', valId: 'val-exp', fmt: (v) => v.toFixed(2) },
+      { id: 'fov', valId: 'val-fov', fmt: (v) => v.toFixed(1) }
+    ];
+
+    function syncUiFromParams() {
+      for (const def of sliderDefs) {
+        const el = document.getElementById('rng-' + def.id);
+        const valEl = document.getElementById(def.valId);
+        if (el) el.value = state.params[def.id];
+        if (valEl) valEl.textContent = def.fmt(state.params[def.id]);
+      }
+      const selTm = document.getElementById('sel-tm');
+      if (selTm) selTm.value = state.params.tm;
+    }
+
+    for (const def of sliderDefs) {
+      const el = document.getElementById('rng-' + def.id);
+      const valEl = document.getElementById(def.valId);
+      el.addEventListener('input', () => {
+        const num = parseFloat(el.value);
+        state.params[def.id] = num;
+        valEl.textContent = def.fmt(num);
+        updateCelestialAndAtmosphere();
+      });
+    }
+
+    document.getElementById('sel-tm').addEventListener('change', (e) => {
+      state.params.tm = e.target.value;
+      applyToneMapping(state.params.tm);
+    });
+
+    document.getElementById('glb-input').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) loadGlbFromFile(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-demo-ship').addEventListener('click', () => {
+      setShipObject(createDemoShip(), 'DemoShip');
+      resetShipPose(1.2);
+      showToast('デモ船体に切り替えました (10t / 喫水0.35)');
+    });
+
+    document.getElementById('btn-drop-ship').addEventListener('click', () => {
+      resetShipPose(7.5);
+      showToast('上空から落下させました（重力テスト）');
+    });
+
+    document.getElementById('btn-reset-ship').addEventListener('click', () => {
+      resetShipPose(0.5);
+      showToast('船体の位置と姿勢をリセットしました');
+    });
+
+    document.getElementById('btn-impulse-up').addEventListener('click', () => {
+      state.shipVel.y += 4.2;
+      showToast('上向き衝撃を与えました');
+    });
+
+    document.getElementById('btn-impulse-roll').addEventListener('click', () => {
+      state.shipAngVel.z += 1.45;
+      state.shipAngVel.x += 0.45;
+      showToast('横揺れ衝撃を与えました');
+    });
+
+    const panelEl = document.getElementById('panel');
+    document.getElementById('btn-toggle-panel').addEventListener('click', () => {
+      panelEl.classList.toggle('collapsed');
+    });
+
+    function writeHashToLocation() {
+      const nextHash = buildHashString(state.params, camera.position, controls.target);
+      history.replaceState(null, '', nextHash);
+      return nextHash;
+    }
+
+    document.getElementById('btn-copy-hash').addEventListener('click', async () => {
+      const fullUrl = window.location.origin + window.location.pathname + writeHashToLocation();
+      try {
+        await navigator.clipboard.writeText(fullUrl);
+        showToast('現在のシーンURLをコピーしました');
+      } catch {
+        showToast('ハッシュを更新しました: ' + window.location.hash.slice(0, 48) + '...');
+      }
+    });
+
+    document.getElementById('btn-apply-default-hash').addEventListener('click', () => {
+      state.params = { ...DEFAULT_HASH_PARAMS };
+      syncUiFromParams();
+      camera.position.set(state.params.cx, state.params.cy, state.params.cz);
+      controls.target.set(state.params.tx, state.params.ty, state.params.tz);
+      controls.update();
+      updateCelestialAndAtmosphere();
+      writeHashToLocation();
+      showToast('指定された初期ハッシュパラメータを適用しました');
+    });
+
+    // ドラッグ＆ドロップで .glb / .gltf を読み込み
+    container.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      container.classList.add('drag-over');
+    });
+    container.addEventListener('dragleave', (e) => {
+      if (e.target === container || !container.contains(e.relatedTarget)) {
+        container.classList.remove('drag-over');
+      }
+    });
+    container.addEventListener('drop', (e) => {
+      e.preventDefault();
+      container.classList.remove('drag-over');
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files.length > 0) {
+        loadGlbFromFile(files[0]);
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    syncUiFromParams();
+    updateCelestialAndAtmosphere();
+    resetShipPose(0.8);
+
+    const telemetryBox = document.getElementById('telemetry-box');
+    const clock = new THREE.Clock();
+    let simClock = 0;
+    let lastTelemetryUpdate = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const rawDelta = clock.getDelta();
+      const dt = Math.min(rawDelta, 0.033);
+      simClock += dt;
+
+      skyUniforms.uTime.value = simClock;
+      oceanUniforms.uTime.value = simClock;
+
+      stepShipPhysics(dt, simClock);
+      controls.update();
+      renderer.render(scene, camera);
+
+      if (simClock - lastTelemetryUpdate > 0.1) {
+        lastTelemetryUpdate = simClock;
+        const speedKnots = (state.shipVel.length() * 1.94384).toFixed(1);
+        const gravKN = (Math.abs(state.lastGravityForce) / 1000).toFixed(1);
+        const buoyKN = (Math.abs(state.lastBuoyancyForce) / 1000).toFixed(1);
+        telemetryBox.innerHTML =
+          `POS : (${state.shipPos.x.toFixed(2)}, ${state.shipPos.y.toFixed(2)}, ${state.shipPos.z.toFixed(2)})<br>` +
+          `WAVE: ${state.lastWaveHeight.toFixed(2)} m | SUB : ${(state.submergedRatio * 100).toFixed(0)}%<br>` +
+          `MASS: 10.00 t (固定) | DRAFT: 0.35 (固定)<br>` +
+          `GRAV: ${gravKN} kN | BUOY: ${buoyKN} kN | SPD: ${speedKnots} kt`;
+      }
+    }
+
+    animate();
+  </script>
+</body>
+</html>
